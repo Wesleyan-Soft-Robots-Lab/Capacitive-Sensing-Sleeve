@@ -48,77 +48,11 @@ class Sensor:
         self.Force = 2
         self.butterParam = 2 
         self.averageParam = 2 
-        
-
-        self.percent = 0 #
         self.isCalibrated = False
 
     def __str__(self):
-        return f"Sensor(id={self.id}, value={self.value}, loVal={self.loVal}, hiVal={self.hiVal}, percent={self.percent}, isCalibrated={self.isCalibrated})"
+        return f"Sensor(id={self.id}, value={self.value}, loVal={self.loVal}, hiVal={self.hiVal}, isCalibrated={self.isCalibrated})"
 
-    def getPercent(self, v:float)->float:   
-        scale = self.hiVal - self.loVal
-        if (v==0 or scale==0):
-            return 0.0
-        percent = (v - self.loVal) / scale * 100
-        return round(percent, 2)
-
-    def Calibrate(self):
-        """ 
-        Takes a window average of the lo point, then window average of hi point,
-        creating our scale for percentage readings.  
-        """
-        self.isCalibrated = False
-        print(f"Calibrating {self.id}")
-
-        self.loVal = self.value
-        
-        loPointSet = False
-        hpThres = 30 # universal hardpress threshold (%) 
-
-        interval = .5 # in seconds
-        windowSize = 4 # num of intervals
-        window = []
-        sum = 0
-
-        print(f"Setting Low point. Don't touch for {(windowSize-len(window))*interval:.1f} seconds...")
-        clock = time.time()
-        while (self.isCalibrated == False):
-            # wait for interval b4 update
-            # TODO: replace ReadPort() with single sensor read 
-            ReadPort()
-            delta = time.time() - clock
-            if (delta >= interval):
-                # set Lo
-                if not loPointSet:
-                    print(f"{(windowSize-len(window))*interval:.1f} seconds...")
-                    window.append(self.value)
-                    sum += self.value
-                    clock = time.time()
-                    if len(window) > windowSize:
-                        sum -= window.pop(0)
-                        self.loVal = sum / len(window)
-                        loPointSet = True
-
-                        self.hiVal = self.loVal + 1000 # set hiVal to be 1000 above loVal
-                        window = []
-                        sum = 0
-                        print(f"Setting Hi point. Hard press {self.id} for {(windowSize-len(window))*interval:.1f} seconds...")
-                # set Hi
-                else:                 
-                    if self.value >= self.loVal+(self.loVal*hpThres/100):
-                        print(f"{(windowSize-len(window))*interval:.1f} seconds...")
-                        window.append(self.value)
-                        sum += self.value
-                        clock = time.time()
-                        if len(window) > windowSize:
-                            self.isCalibrated = True
-                        self.hiVal = sum / len(window)
-                    else:
-                        print(f"Hard-press {self.id}...")
-                        clock = time.time()
-                        continue
-        return
     def CalibrateFast(self):
         """ 
         Takes a window average of the lo point, then window average of hi point,
@@ -132,9 +66,7 @@ class Sensor:
             return
 
         touchThreshold = (self.manualLoVal + self.manualTouchVal) / 2
-        forceThreshold = (self.manualTouchVal + self.manualHiVal) / 2. #30?
-        loPointSet = False
-        # hpThres = 30 # universal hardpress threshold (%) 
+        forceThreshold = (self.manualTouchVal + self.manualHiVal) / 2. 
         interval = 0.25
         windowSize = 8
 
@@ -278,37 +210,55 @@ class Sensor:
 
 
 
-    def SaveCalibration(self, filename="calibration_config.json"):
+    def SaveCalibration(self, filename):
         """
-        Saves or updates the calibration values for this sensor
-        without deleting other sensors' calibration data.
+        Saves this sensor's calibration data to a JSON file.
+        If the file is empty or does not exist, creates a new calibration dictionary.
         """
 
         if not self.isCalibrated:
-            print(f"Sensor {self.id} has not been calibrated.")
+            print(f"Sensor {self.id} has no valid calibration to save.")
             return
 
-        # Read existing calibration data
-        if os.path.exists("calibration_config.json"):
-            with open("calibration_config.json", "r") as file:
-                data = json.load(file)
-        else:
-            data = {}
-    
+        data = {}
+
+        # Read existing calibration data if the file exists
+        if os.path.exists(filename):
+            try:
+                with open(filename, "r") as f:
+                    contents = f.read().strip()
+
+                # Only load JSON if the file contains something
+                if contents:
+                    data = json.loads(contents)
+
+                    if not isinstance(data, dict):
+                        print("Invalid calibration file format.")
+                        return
+
+            except (json.JSONDecodeError, OSError) as e:
+                print(f"Could not read calibration file: {e}")
+                return
+
+        # Add or update this sensor's calibration
         data[str(self.id)] = {
             "loVal": self.loVal,
             "touchVal": self.touchVal,
             "hiVal": self.hiVal,
             "butterParam": self.butterParam,
-            "averageParam" : self.averageParam,
+            "averageParam": self.averageParam,
             "calibrationForce": getattr(self, "calibrationForce", None)
         }
 
-   
-        with open("calibration_config.json", "w") as file:
-            json.dump(data, file, indent=4)
+        # Write the updated data to the file
+        try:
+            with open(filename, "w") as f:
+                json.dump(data, f, indent=4)
 
-        print(f"Calibration saved for sensor {self.id}.")
+            print(f"Calibration for sensor {self.id} saved successfully.")
+
+        except (OSError, TypeError, ValueError) as e:
+            print(f"Could not save calibration: {e}")
 
     def RecaliberateASensor(self, filename="calibration_config.json"):
 
@@ -335,10 +285,9 @@ class Sensor:
             except ValueError:
                 print(f"Not a number, using {default}.")
                 return default
-        if param_choice == "1":
-            if param_choice == "1":
-                self.butterParam = promptInt("Butterworth param", self.butterParam)
-                self.averageParam = promptInt("Moving Average param", self.averageParam)
+        if param_choice == "1": 
+            self.butterParam = promptInt("Butterworth param", self.butterParam)
+            self.averageParam = promptInt("Moving Average param", self.averageParam)
         with open(filename, "r") as f:
             data = json.load(f)
 
@@ -362,10 +311,10 @@ class Sensor:
             
     def Update(self, value):
         """
-            Updates the value reading and adjusts the percentage accordingly
+            Updates the latest sensor reading
         """
         self.value = value
-        self.percent = self.getPercent(value)   
+
 
     def loadCalibration(self, filename: str) -> bool:
         filename = filename.strip().strip("'\"")
@@ -401,7 +350,6 @@ class Sensor:
         self.manualLoVal = self.loVal
         self.manualTouchVal = self.touchVal
         self.manualHiVal = self.hiVal
-        self.percent = self.getPercent(self.value)
         self.isCalibrated = True
 
         print(f"Calibration loaded for sensor {self.id}.")
@@ -476,7 +424,7 @@ def ReadPort() -> dict[int, Sensor]:
                     capdac = data[4] & 0b1111
                     if capdac == 30:
                         print(f"Sensor {id} capdac is 31...")
-                    # val = ConvertToPF(raw_val, capdac)
+                
                     val = ConvertToPF(raw_val, capdac=capdac)
                     
                     # create a new Sensor if the id doesn't exist in the dictionary
@@ -517,26 +465,36 @@ startTime = logger.startTimer()
 
 def calibration_menu(sensors):
 
-    print("\n========== CALIBRATION ==========")
-    print("1. Calibrate Fast")
-    print("2. Manual Calibrate")
+    print("\n========== CALIBRATION =====                                                                                                                                                                                                                                                                                      =====")
+    print("1. Fast Calibration")
+    print("   Automatically detects mode change (Near Field, Touch, Force).")
+
+    print("2. Manual Calibration")
+    print("   Manually detects mode change")
+
     print("3. Load Calibration JSON")
+    print("   Load previously saved calibration JSON file.")
+
     print("4. Recalibrate Single Sensor")
+    print("   Manually recalibrate one sensor.")
+
     print("=================================")
 
     while True:
         choice = input("Select option (1-4): ").strip()
 
-        if choice in ("1", "2", "3", "4", "5", "6"):
+        if choice in ("1", "2", "3", "4"):
             break
 
         print("Invalid option. Please choose 1-5.")
 
 
+
     if choice == "1":
-        filename = input(
+
+        reference_filename = input(
             "Reference calibration JSON [calibration_config.json]: "
-        ).strip() or "calibration_config.json"
+        ).strip().strip("'\"") or "calibration_config.json"
 
         for i, s in list(sensors.items()):
             print(f"\nFast calibrating sensor {i}")
@@ -548,11 +506,12 @@ def calibration_menu(sensors):
             )
 
             if not all(hasattr(s, attr) for attr in required):
-                if not s.loadCalibration(filename):
+                if not s.loadCalibration(reference_filename):
                     print(f"Skipping sensor {i}: no manual reference.")
                     continue
 
             s.CalibrateFast()
+
 
     elif choice == "2":
         for i, s in list(sensors.items()):
@@ -567,8 +526,8 @@ def calibration_menu(sensors):
 
     elif choice == "3":
         filename = input(
-            "Enter calibration JSON path [calibration_config.json]: "
-        ).strip() or "calibration_config.json"
+    "Enter calibration JSON path [calibration_config.json]: "
+).strip().strip("'\"") or "calibration_config.json"
 
         for i, s in list(sensors.items()):
             s.loadCalibration(filename)
@@ -589,6 +548,7 @@ def calibration_menu(sensors):
             print(f"Sensor {sensorID} not found.")
 
     # Offer to save new full calibration
+
     if choice in ("1", "2", "4"):
         save = input(
             "\nSave calibration to JSON? (y/n): "
@@ -597,13 +557,15 @@ def calibration_menu(sensors):
         if save == "y":
             filename = input(
                 "Save filename [calibration_config.json]: "
-            ).strip() or "calibration_config.json"
+            ).strip().strip("'\"") or "calibration_config.json"
+            print(f"Saving calibration to: {os.path.abspath(filename)}")
 
             for s in list(sensors.values()):
                 if s.isCalibrated:
                     s.SaveCalibration(filename)
+                else:
+                    print(f"Sensor {s.id} was not saved: calibration incomplete.")
 
-    print("\nCalibration setup complete!")
 
 if __name__ == "__main__":
     print("Waiting for sensors to connect...")
@@ -615,18 +577,38 @@ if __name__ == "__main__":
 
         print(f"Connected to {len(Sensors)} sensors.")
 
+        filename = "calibration_config.json"
+
+        # Automatically load saved calibrations
+        if os.path.exists(filename):
+            print("\nLoading saved calibrations...")
+
+            for sensor in Sensors.values():
+                sensor.loadCalibration(filename)
+
+        else:
+            print(f"\nNo calibration file found: {filename}")
+            print("Your sensors have not been loaded with saved calibration values.")
+            print("Please use the calibration menu to calibrate your sensors.")
+            print("After calibration, save the values to create the calibration file.")
+
+        # Show the calibration menu regardless of whether the file exists
         calibration_menu(Sensors)
 
+        # Begin regular sensor readings
         while True:
             try:
                 Sensors = ReadPort()
+
             except serial.SerialException:
                 print("Serial port disconnected. Check connection...")
                 arduino.close()
                 time.sleep(1)
                 arduino = OpenConnection()
                 continue
+
             msg = ""
+
             # Create a single row list for all sensors in this timestamp
             current_time = time.perf_counter()
             elapsedTime = logger.elapsedTimeMilliseconds(startTime, current_time)
@@ -634,17 +616,20 @@ if __name__ == "__main__":
 
             for i, s in Sensors.items():
                 sensorData[i] = s.value
-                # Add data for each sensor
                 msg += f"{i}: {s.value:0.2f}pF \t"
+
             if msg:
                 print(msg)
+
             # Only log if we have sensor data
             if sensorData:
                 logger.logData(elapsedTime, sensorData)
 
     except KeyboardInterrupt:
         print("\nStopped by user.")
+
     finally:
         if arduino.is_open:
             arduino.close()
+
         print("Serial port closed.")
