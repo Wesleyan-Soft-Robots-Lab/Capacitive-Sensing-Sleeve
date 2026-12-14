@@ -260,8 +260,13 @@ class Sensor:
                     self.hiVal = avg
                     print(self.hiVal)
                 if phase == "Force":
-                    self.calibrationForce = float(input("Enter Applied force (N) or press Enter to skip \n : "))
-                    
+                    force_str = input("Enter Applied force (N) or press Enter to skip\n : ").strip()
+                    try:
+                        self.calibrationForce = float(force_str) if force_str else None
+                    except ValueError:
+                        print("Not a number, skipping force.")
+                        self.calibrationForce = None
+                                    
 
             if not (self.loVal < self.touchVal < self.hiVal):
                 print("Calibration values are not in the expected order.") 
@@ -273,7 +278,7 @@ class Sensor:
 
 
 
-    def SaveCalibration(self, filename="calibration.json"):
+    def SaveCalibration(self, filename="calibration_config.json"):
         """
         Saves or updates the calibration values for this sensor
         without deleting other sensors' calibration data.
@@ -305,7 +310,12 @@ class Sensor:
 
         print(f"Calibration saved for sensor {self.id}.")
 
-    def RecaliberateASensor(self, filename="calibration.json"):
+    def RecaliberateASensor(self, filename="calibration_config.json"):
+
+        """
+        Re reads and updates all the calibration data for one sensor from a given JSON file or returns "File Not Found
+        or Sensor not found if the file or sensor ID aren't present. 
+        """
         self.CalibrateManual()
 
         if not self.isCalibrated:
@@ -315,11 +325,20 @@ class Sensor:
         param_choice = input(
             "Enter 1 to update filtering parameters, or Enter to skip: "
         ).strip()
-
+        def promptInt(prompt: str, default: int) -> int:
+            """Asks for an int; returns default if input is empty or not a number."""
+            raw = input(f"{prompt} [{default}]: ").strip()
+            if not raw:
+                return default
+            try:
+                return int(raw)
+            except ValueError:
+                print(f"Not a number, using {default}.")
+                return default
         if param_choice == "1":
-            self.butterParam = int(input("Butterworth param: "))
-            self.averageParam = int(input("Moving Average param: "))
-
+            if param_choice == "1":
+                self.butterParam = promptInt("Butterworth param", self.butterParam)
+                self.averageParam = promptInt("Moving Average param", self.averageParam)
         with open(filename, "r") as f:
             data = json.load(f)
 
@@ -348,35 +367,45 @@ class Sensor:
         self.value = value
         self.percent = self.getPercent(value)   
 
-    def loadCalibration(self, filename):
+    def loadCalibration(self, filename: str) -> bool:
+        filename = filename.strip().strip("'\"")
         if not os.path.exists(filename):
-            print("File not found")
+            print(f"File not found: {filename}")
             return False
         
-        with open(filename, "r") as file:
-            data = json.load(file)
-            
-        calibration = data.get(str(self.id))
+        try:
+            with open(filename, "r") as file:
+                data = json.load(file)
         
+        except json.JSONDecodeError:
+            print(f"Error: {filename} contains invalid JSON. Re-run calibration.")
+            return False
+
+        calibration = data.get(str(self.id))
         if calibration is None:
             print(f"No calibration found for sensor {self.id}.")
+            return False
+
+        missing = [k for k in ("loVal", "touchVal", "hiVal") if k not in calibration]
+        if missing:
+            print(f"Sensor {self.id} entry is missing {missing}. Re-run manual calibration.")
             return False
 
         self.loVal = calibration["loVal"]
         self.touchVal = calibration["touchVal"]
         self.hiVal = calibration["hiVal"]
+        self.butterParam = calibration.get("butterParam", self.butterParam)
+        self.averageParam = calibration.get("averageParam", self.averageParam)
         self.calibrationForce = calibration.get("calibrationForce")
-        
+
         self.manualLoVal = self.loVal
         self.manualTouchVal = self.touchVal
         self.manualHiVal = self.hiVal
         self.percent = self.getPercent(self.value)
-
         self.isCalibrated = True
 
         print(f"Calibration loaded for sensor {self.id}.")
         return True
-
 """
 Methods 
 """ 
@@ -489,50 +518,25 @@ startTime = logger.startTimer()
 def calibration_menu(sensors):
 
     print("\n========== CALIBRATION ==========")
-    print("1. Calibrate (Baseline)")
-    print("2. Calibrate Fast")
-    print("3. Manual Calibrate")
-    print("4. Load Calibration JSON")
-    print("5. Recalibrate Single Sensor")
+    print("1. Calibrate Fast")
+    print("2. Manual Calibrate")
+    print("3. Load Calibration JSON")
+    print("4. Recalibrate Single Sensor")
     print("=================================")
 
     while True:
         choice = input("Select option (1-4): ").strip()
 
-        if choice in ("1", "2", "3", "4", "5"):
+        if choice in ("1", "2", "3", "4", "5", "6"):
             break
 
         print("Invalid option. Please choose 1-5.")
 
+
     if choice == "1":
-        print("\nCalibrating baseline... Don't touch sensors.")
-
-        #Sample size
-        n = 60
-        totals = {i: 0.0 for i in sensors}
-        counts = {i: 0 for i in sensors}
-
-        for _ in range(n):
-            latest = ReadPort() or {}
-
-            for i, s in latest.items():
-                if i in totals:
-                    totals[i] += s.value
-                    counts[i] += 1
-
-            time.sleep(0.05)
-
-        for i, s in sensors.items():
-            if counts[i] > 0:
-                s.loVal = totals[i] / counts[i]
-                s.percent = s.getPercent(s.value)
-
-        print("Baseline calibration complete!")
-
-    elif choice == "2":
         filename = input(
-            "Reference calibration JSON [calibration.json]: "
-        ).strip() or "calibration.json"
+            "Reference calibration JSON [calibration_config.json]: "
+        ).strip() or "calibration_config.json"
 
         for i, s in list(sensors.items()):
             print(f"\nFast calibrating sensor {i}")
@@ -550,7 +554,7 @@ def calibration_menu(sensors):
 
             s.CalibrateFast()
 
-    elif choice == "3":
+    elif choice == "2":
         for i, s in list(sensors.items()):
             print(f"\nManual calibration for sensor {i}")
 
@@ -561,35 +565,39 @@ def calibration_menu(sensors):
                 s.manualTouchVal = s.touchVal
                 s.manualHiVal = s.hiVal
 
-    elif choice == "4":
+    elif choice == "3":
         filename = input(
-            "Enter calibration JSON path [calibration.json]: "
-        ).strip() or "calibration.json"
+            "Enter calibration JSON path [calibration_config.json]: "
+        ).strip() or "calibration_config.json"
 
         for i, s in list(sensors.items()):
             s.loadCalibration(filename)
-    elif choice == "5":
-     sensorID = input("Enter sensor ID: ").strip()
+    elif choice == "4":
+        try:
+            sensorID = int(input("Enter sensor ID: ").strip())
+        except ValueError:
+            print("Sensor ID must be a number.")
+            return
 
-    if sensorID in sensors:
-        filename = input(
-            "Enter calibration JSON path [calibration.json]: "
-        ).strip() or "calibration.json"
+        if sensorID in sensors:
+            filename = input(
+                "Enter calibration JSON path [calibration_config.json]: "
+            ).strip().strip("'\"") or "calibration_config.json"
 
-        sensors[sensorID].RecaliberateASensor(filename)
-    else:
-        print(f"Sensor {sensorID} not found.")
+            sensors[sensorID].RecaliberateASensor(filename)
+        else:
+            print(f"Sensor {sensorID} not found.")
 
     # Offer to save new full calibration
-    if choice in ("2", "3", "5"):
+    if choice in ("1", "2", "4"):
         save = input(
             "\nSave calibration to JSON? (y/n): "
         ).strip().lower()
 
         if save == "y":
             filename = input(
-                "Save filename [calibration.json]: "
-            ).strip() or "calibration.json"
+                "Save filename [calibration_config.json]: "
+            ).strip() or "calibration_config.json"
 
             for s in list(sensors.values()):
                 if s.isCalibrated:
@@ -600,45 +608,43 @@ def calibration_menu(sensors):
 if __name__ == "__main__":
     print("Waiting for sensors to connect...")
 
-    while not Sensors:
-        ReadPort()
-        time.sleep(0.1)
+    try:
+        while not Sensors:
+            ReadPort()
+            time.sleep(0.1)
 
-    print(f"Connected to {len(Sensors)} sensors.")
+        print(f"Connected to {len(Sensors)} sensors.")
 
-    calibration_menu(Sensors)
-    
-    while True:
-        try:
-            Sensors = ReadPort()
-        except serial.SerialException:
-            print("Serial port disconnected. Check connection...")
+        calibration_menu(Sensors)
+
+        while True:
+            try:
+                Sensors = ReadPort()
+            except serial.SerialException:
+                print("Serial port disconnected. Check connection...")
+                arduino.close()
+                time.sleep(1)
+                arduino = OpenConnection()
+                continue
+            msg = ""
+            # Create a single row list for all sensors in this timestamp
+            current_time = time.perf_counter()
+            elapsedTime = logger.elapsedTimeMilliseconds(startTime, current_time)
+            sensorData = {}
+
+            for i, s in Sensors.items():
+                sensorData[i] = s.value
+                # Add data for each sensor
+                msg += f"{i}: {s.value:0.2f}pF \t"
+            if msg:
+                print(msg)
+            # Only log if we have sensor data
+            if sensorData:
+                logger.logData(elapsedTime, sensorData)
+
+    except KeyboardInterrupt:
+        print("\nStopped by user.")
+    finally:
+        if arduino.is_open:
             arduino.close()
-            time.sleep(1)
-            arduino = OpenConnection()
-            continue
-        
-        msg = ""
-        # Create a single row list for all sensors in this timestamp
-        current_time = time.perf_counter()
-        elapsedTime = logger.elapsedTimeMilliseconds(startTime, current_time)
-        sensorData = {}
-
-        # for i,s in Sensors.items():
-        #     if not s.isCalibrated and s.id == 0:
-        #         s.Calibrate()
-        for i,s in Sensors.items(): 
-            if not s.isCalibrated:
-                s.CalibrateManual()
-                pass
-            sensorData[i] = s.value
-            # Add data for each sensor
-            msg += f"{i}: {s.value:0.2f}pF \t"
-            
-        if msg:
-            print(msg)
-            
-        # Only log if we have sensor data
-        if sensorData:
-            logger.logData(elapsedTime, sensorData)
-    
+        print("Serial port closed.")

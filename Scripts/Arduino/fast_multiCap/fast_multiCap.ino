@@ -144,7 +144,7 @@ void initialize() {
   // mux[1] = new Multiplexor(ADDR2, mux[0], 3);
   // mux[2] = new Multiplexor(ADDR3, mux[1], 4);
 
-  sensors[0] = Sensor(mux[0], 5);
+  sensors[0] = Sensor(mux[0], 2);
   // sensors[1] = Sensor(mux[0], 1);
   // sensors[2] = Sensor(mux[0], 2);
   // sensors[3] = Sensor(mux[0], 3);

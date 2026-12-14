@@ -1,1 +1,34 @@
-{"28": {"hiVal": 40, "loVal": 4.2}, "29": {"hiVal": 40, "loVal": 4.2}, "30": {"hiVal": 40, "loVal": 4.2}, "31": {"hiVal": 40, "loVal": 4.2}}
+{
+    "0": {
+        "loVal": 3.8227107524871826,
+        "touchVal": 19.83056950569153,
+        "hiVal": 22.607332468032837,
+        "butterParam": 2,
+        "averageParam": 2,
+        "calibrationForce": null
+    },
+    "1": {
+        "loVal": 4.910646915435791,
+        "touchVal": 17.72144079208374,
+        "hiVal": 23.7265202999115,
+        "butterParam": 2,
+        "averageParam": 2,
+        "calibrationForce": null
+    },
+    "2": {
+        "loVal": 4.278474807739258,
+        "touchVal": 18.46084952354431,
+        "hiVal": 30.433650732040405,
+        "butterParam": 2,
+        "averageParam": 2,
+        "calibrationForce": null
+    },
+    "3": {
+        "loVal": 5.084616422653198,
+        "touchVal": 19.62166666984558,
+        "hiVal": 23.92870855331421,
+        "butterParam": 2,
+        "averageParam": 2,
+        "calibrationForce": null
+    }
+}
