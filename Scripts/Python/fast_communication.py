@@ -21,14 +21,14 @@ def find_arduino_port():
     ports = serial.tools.list_ports.comports()
     COM = 'NONE'
 
-    numConnect = len(ports)
-
     for p in ports:
         strPort = str(p)
 
         if 'IOUSBHostDevice' in strPort:
-            splitPort = strPort.split(' ')
+            splitPort = strPort.split(' ') # This is how the Arduino shows up on Mac
             COM = splitPort[0]
+        if '2560' in strPort: # This is how the Arduino shows up on Windows
+            COM = strPort
     return COM
 
 COM = find_arduino_port()
@@ -376,13 +376,19 @@ def OpenConnection(port=COM, baudrate=250000, timeout=.1)-> serial.Serial:
 
     timestamp = time.time()
     printDelay = 5  # seconds
+    print(port)
     while True:
         try:
             return serial.Serial(port=port, baudrate=baudrate, timeout=timeout)
+        except:
+            pass
+        try:
+            return serial.Serial(port=port[0:4], baudrate=baudrate, timeout=timeout)
         except serial.SerialException as e:
             if time.time() - timestamp > printDelay:
                 timestamp = time.time()
                 print(f"Error opening serial port. Check connection...")
+                
 
 def toSigned(value, bits):
     """ Converts an unsigned value to signed value based on bit length. """
