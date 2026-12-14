@@ -51,7 +51,12 @@ class Sensor:
         self.isCalibrated = False
 
     def __str__(self):
-        return f"Sensor(id={self.id}, value={self.value}, loVal={self.loVal}, hiVal={self.hiVal}, isCalibrated={self.isCalibrated})"
+       
+        return (
+            f"Sensor(id={self.id}, value={self.value}, "
+            f"loVal={self.loVal}, touchVal={self.touchVal}, "
+            f"hiVal={self.hiVal}, isCalibrated={self.isCalibrated})"
+        )
 
     def CalibrateFast(self):
         """ 
