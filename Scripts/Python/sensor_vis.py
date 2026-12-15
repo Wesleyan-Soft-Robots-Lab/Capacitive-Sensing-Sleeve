@@ -29,58 +29,40 @@ class LiveButterFilter:
 
 def get_color(val, loVal, touchVal, hiVal):
     """
-    Color visualization using sensor-specific calibration.
+    Color visualization based on sensor calibration.
 
-    Blue   = Baseline / no interaction
-    Green  = Hovering near sensor
-    Yellow = Touching sensor
-    Red    = Strong pressure
+    Blue   = Below Near Field (loVal)
+    Green  = Near Field to Touch (loVal to touchVal)
+    Yellow = Touch to Force (touchVal to hiVal)
+    Red    = Above Force (hiVal)
     """
 
-    noise_margin = 0.3
-    hover_delta = 1.0
-
-    blue_point = loVal + noise_margin
-    green_point = loVal + hover_delta
-    yellow_point = touchVal
-    red_point = hiVal
-
-    if not (blue_point < green_point < yellow_point < red_point):
+    if not (loVal < touchVal < hiVal):
         raise ValueError("Invalid sensor calibration thresholds")
 
-    if val <= blue_point:
-        r = 0
-        g = 0
-        b = 255
+    if val <= loVal:
+        # Blue
+        r, g, b = 0, 0, 255
 
-    elif val <= green_point:
-        # Blue -> Green
-        ratio = (val - blue_point) / (green_point - blue_point)
+    elif val <= touchVal:
+        # Blue -> Green -> Yellow
+        ratio = (val - loVal) / (touchVal - loVal)
 
-        r = 0
+        r = int(255 * ratio)
         g = int(255 * ratio)
         b = int(255 * (1 - ratio))
 
-    elif val <= yellow_point:
-        # Green -> Yellow
-        ratio = (val - green_point) / (yellow_point - green_point)
-
-        r = int(255 * ratio)
-        g = 255
-        b = 0
-
-    elif val <= red_point:
+    elif val <= hiVal:
         # Yellow -> Red
-        ratio = (val - yellow_point) / (red_point - yellow_point)
+        ratio = (val - touchVal) / (hiVal - touchVal)
 
         r = 255
         g = int(255 * (1 - ratio))
         b = 0
 
     else:
-        r = 255
-        g = 0
-        b = 0
+        # Red
+        r, g, b = 255, 0, 0
 
     return f"#{r:02x}{g:02x}{b:02x}"
 
@@ -176,27 +158,6 @@ def make_draggable(frame):
         widget.bind("<B1-Motion>", on_drag_motion)
         widget.bind("<ButtonRelease-1>", on_drag_release)
 
-
-def calibrate(sensor_values):
-    print("Calibrating baselines for 3 seconds, please don't touch the sensors...")
-    start_time = time.time()
-    calib_data = {k: [] for k in sensor_values.keys()}
-    while time.time() - start_time < 3.0:
-        sensors = comm.ReadPort()
-        if hasattr(comm, 'arduino'):
-            while comm.arduino and comm.arduino.in_waiting > 50:
-                sensors = comm.ReadPort()
-        for s_id, s_obj in sensors.items():
-            if s_id in calib_data:
-                calib_data[s_id].append(s_obj.value)
-        time.sleep(0.01)
-    for s_id, s_obj in sensor_values.items():
-        if calib_data[s_id]:
-            s_obj.loVal = sum(calib_data[s_id]) / len(calib_data[s_id])
-        else:
-            s_obj.loVal = s_obj.value
-        s_obj.hiVal = 25.0
-    print("Calibration complete!")
 
 
 def create_sensor_window(sensor_values, ignoreID=None, offsets=None):
@@ -309,58 +270,47 @@ def ID2channel(id):
 def main():
     ignoreChannel = []
     ignoreID = []
-    idNum= []
-    for mux,port,ch in ignoreChannel:
+    idNum = []
+
+    for mux, port, ch in ignoreChannel:
         id = channel2ID(mux, port, ch)
         ignoreID.append(id)
+
     for id in idNum:
-        mux,port,ch = ID2channel(id)
+        mux, port, ch = ID2channel(id)
         print(f"Mux: {mux}, Port: {port}, Channel: {ch}")
+
     print("Waiting for sensors to connect...")
     sensors = {}
+
     while not sensors:
         try:
             sensors = comm.ReadPort()
         except Exception as e:
             print("Connection error:", repr(e))
             time.sleep(0.1)
-            
+
     print(f"Connected to {len(sensors)} sensors.")
-    
-    offsets = {}
+
+    # Show calibration menu first
     comm.calibration_menu(sensors)
+
+    # Check calibration values after menu selections
     for i, sensor in sensors.items():
-            offsets[i] = sensor.loVal
-            
+        if sensor.isCalibrated:
+            continue
+        else:
+            print(f"Warning: Sensor {i} is not calibrated.")
 
-    # n = 1000
-    # totals = {i: 0.0 for i in sensors}
-    # counts = {i: 0 for i in sensors}
+    offsets = {
+        i: sensor.loVal
+        for i, sensor in sensors.items()
+    }
 
-    # print("Calibrating sensors... Don't touch them.")
-
-    # for _ in range(n):
-    #     try:
-    #         latest = comm.ReadPort() or {}
-    #         for i, s in latest.items():
-    #             if i in totals:
-    #                 totals[i] += s.value
-    #                 counts[i] += 1
-    #     except Exception as e:
-    #         print("Calibration read error:", repr(e))
-    #     time.sleep(0.05)
-
-    # offsets = {
-    #     i: sensor.loVal
-    #     for i, sensor in sensors.items()
-    #     if sensor.isCalibrated
-    # }
-
-    print("Calibration complete!")
+    print("Starting visualization...")
 
     window = create_sensor_window(sensors, ignoreID, offsets)
     window.mainloop()
-
 
 if __name__ == "__main__":
     main()

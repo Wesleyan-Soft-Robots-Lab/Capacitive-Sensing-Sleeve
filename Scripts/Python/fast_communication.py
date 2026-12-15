@@ -27,7 +27,7 @@ def find_arduino_port():
         if 'IOUSBHostDevice' in strPort:
             splitPort = strPort.split(' ') # This is how the Arduino shows up on Mac
             COM = splitPort[0]
-        if '2560' in strPort: # This is how the Arduino shows up on Windows
+        elif '2560' in strPort: # This is how the Arduino shows up on Windows
             COM = strPort
     return COM
 
